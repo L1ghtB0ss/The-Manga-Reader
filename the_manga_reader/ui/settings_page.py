@@ -9,6 +9,8 @@ from .backups import (
 )
 from pathlib import Path
 
+from ..version import APP_VERSION
+
 from PySide6.QtCore import (
     Qt, Signal, QUrl, Property,
     QPropertyAnimation, QEasingCurve,
@@ -268,6 +270,7 @@ class SettingsPage(QWidget):
     setting_changed = Signal(str, object)
     category_changed = Signal(int)
     backup_restored = Signal()
+    check_updates_requested = Signal()
 
     def __init__(
         self,
@@ -362,6 +365,13 @@ class SettingsPage(QWidget):
                 combo.blockSignals(True)
                 combo.setCurrentIndex(selected_index)
                 combo.blockSignals(False)
+
+    def set_update_status(self, text, checking=False):
+        """Refresh the updater message and prevent duplicate manual checks."""
+        if hasattr(self, "update_status_label"):
+            self.update_status_label.setText(str(text))
+        if hasattr(self, "update_check_button"):
+            self.update_check_button.setEnabled(not bool(checking))
 
     # ----------------------------------------------
     # NAVEGACIÓN
@@ -1691,6 +1701,53 @@ class SettingsPage(QWidget):
 
         hero_layout.addLayout(hero_top)
         layout.addWidget(hero_card)
+
+        # ==================================================
+        # ACTUALIZACIONES
+        # ==================================================
+        update_card = QFrame()
+        update_card.setObjectName("InfoAboutCard")
+        update_layout = QVBoxLayout(update_card)
+        update_layout.setContentsMargins(20, 17, 20, 18)
+        update_layout.setSpacing(9)
+
+        update_heading = QLabel("Actualizaciones")
+        update_heading.setObjectName("InfoAboutHeading")
+
+        update_description = QLabel(
+            "Busca nuevas versiones de The Manga Reader publicadas en GitHub. "
+            "La comprobación automática se realiza en segundo plano."
+        )
+        update_description.setObjectName("InfoAboutText")
+        update_description.setWordWrap(True)
+
+        update_version_label = QLabel(
+            f"Versión instalada: {APP_VERSION}"
+        )
+        update_version_label.setObjectName("Muted")
+
+        self.update_status_label = QLabel(
+            "La comprobación automática se ejecutará al iniciar la aplicación."
+        )
+        self.update_status_label.setObjectName("Muted")
+        self.update_status_label.setWordWrap(True)
+
+        update_actions = QHBoxLayout()
+        update_actions.addStretch()
+        self.update_check_button = QPushButton("Buscar actualizaciones")
+        self.update_check_button.setObjectName("PrimaryButton")
+        self.update_check_button.setCursor(Qt.PointingHandCursor)
+        self.update_check_button.clicked.connect(
+            lambda checked=False: self.check_updates_requested.emit()
+        )
+        update_actions.addWidget(self.update_check_button)
+
+        update_layout.addWidget(update_heading)
+        update_layout.addWidget(update_description)
+        update_layout.addWidget(update_version_label)
+        update_layout.addWidget(self.update_status_label)
+        update_layout.addLayout(update_actions)
+        layout.addWidget(update_card)
 
         # ==================================================
         # AVISO BETA: PRIMER ELEMENTO DESTACADO DE LA PÁGINA

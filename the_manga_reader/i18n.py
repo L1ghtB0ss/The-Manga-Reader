@@ -65,6 +65,20 @@ _EN = {
     "Datos y almacenamiento": "Data & Storage",
     "Información": "About",
     "ℹ️  Información": "ℹ️  About",
+    "Actualizaciones": "Updates",
+    "Busca nuevas versiones de The Manga Reader publicadas en GitHub. La comprobación automática se realiza en segundo plano.": "Check for new versions of The Manga Reader published on GitHub. Automatic checks run in the background.",
+    "La comprobación automática se ejecutará al iniciar la aplicación.": "The automatic check will run after the application starts.",
+    "Buscar actualizaciones": "Check for updates",
+    "Comprobando actualizaciones...": "Checking for updates...",
+    "La comprobación de actualizaciones ya está en curso.": "An update check is already in progress.",
+    "Ya tienes la versión más reciente.": "You are already using the latest version.",
+    "Todavía no hay versiones publicadas en GitHub.": "There are no releases published on GitHub yet.",
+    "Sin actualizaciones": "No Updates",
+    "Sin versiones publicadas": "No Published Releases",
+    "Actualización disponible": "Update Available",
+    "Error al buscar actualizaciones": "Error Checking for Updates",
+    "Versión no reconocida": "Unrecognized Version",
+    "¿Quieres abrir la página de descarga en GitHub?": "Would you like to open the GitHub download page?",
     "Mi biblioteca": "My Library",
     "Buscar manga por título, autor o ilustrador...": "Search manga by title, author, or illustrator...",
     "+ Añadir manga": "+ Add Manga",
@@ -90,7 +104,6 @@ _EN = {
     "No hay descripción registrada.": "No description has been added.",
     "Todavía no has agregado tomos a este manga.\nImporta tus archivos CBZ, CBR o PDF para comenzar a leer.": "You haven't added any volumes to this manga yet.\nImport CBZ, CBR, or PDF files to start reading.",
     "Reintentar carga": "Retry Loading",
-    "THE MANGA READER  ·  v0.1.0": "THE MANGA READER  ·  v0.1.0",
     "The Manga Reader": "The Manga Reader",
     "Descripción": "Description",
     "Título": "Title",
@@ -1156,6 +1169,18 @@ def translate_text(value: Any, language: str | None = None) -> Any:
 
     text = value
 
+    # The update prompt includes a release tag between two fixed phrases.
+    update_prompt = re.fullmatch(
+        r"Hay una nueva versión disponible: ([^\r\n]+)\n\n"
+        r"¿Quieres abrir la página de descarga en GitHub\?",
+        text
+    )
+    if update_prompt:
+        return (
+            f"A new version is available: {update_prompt.group(1)}\n\n"
+            "Would you like to open the GitHub download page?"
+        )
+
     # Dynamic error prefixes retain the path, file name, or backend detail
     # exactly as supplied; only the application's Spanish wording is changed.
     dynamic_prefixes = (
@@ -1167,6 +1192,11 @@ def translate_text(value: Any, language: str | None = None) -> Any:
         ("La carpeta de portadas es un enlace simbólico: ", "The covers folder is a symbolic link: "),
         ("Falta una portada utilizada por la biblioteca: ", "A cover used by the library is missing: "),
         ("El respaldo contiene un archivo dañado: ", "The backup contains a damaged file: "),
+        ("Hay una nueva versión disponible: ", "A new version is available: "),
+        ("Versión instalada: ", "Installed version: "),
+        ("Versión disponible: ", "Available version: "),
+        ("La etiqueta de versión publicada no es compatible: ", "The published version tag is not supported: "),
+        ("No se pudo comprobar si hay actualizaciones: ", "Could not check for updates: "),
         ("El respaldo no contiene todas las portadas referenciadas: ", "The backup is missing one or more referenced covers: "),
     )
     for source_prefix, target_prefix in dynamic_prefixes:

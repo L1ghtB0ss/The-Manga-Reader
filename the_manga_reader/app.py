@@ -9,6 +9,7 @@ from .i18n import install_language_support
 
 from .database import Database
 from .paths import DATA_DIR, DATABASE_PATH
+from .version import APP_VERSION
 from .ui.main_window import MainWindow
 from .ui.backups import migrate_legacy_backup_directory
 
@@ -16,6 +17,7 @@ from .ui.backups import migrate_legacy_backup_directory
 def run():
     app = QApplication(sys.argv)
     app.setApplicationName("The Manga Reader")
+    app.setApplicationVersion(APP_VERSION)
     app.setOrganizationName("The Manga Reader")
 
     # Carga el idioma guardado antes de construir los widgets.

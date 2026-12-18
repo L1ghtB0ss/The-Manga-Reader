@@ -10,7 +10,9 @@ SetCompressor /SOLID zlib
 !include "LogicLib.nsh"
 
 !define APP_NAME "The Manga Reader"
-!define APP_VERSION "0.1.0"
+!ifndef APP_VERSION
+!define APP_VERSION "0.2.0"
+!endif
 !define APP_EXE "TheMangaReader.exe"
 !define REG_APP_KEY "Software\TheMangaReader"
 !define REG_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\TheMangaReader"
@@ -38,9 +40,9 @@ ShowUninstDetails show
 
 !insertmacro MUI_LANGUAGE "Spanish"
 
-VIProductVersion "0.1.0.0"
+VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey /LANG=1034 "ProductName" "The Manga Reader"
-VIAddVersionKey /LANG=1034 "ProductVersion" "0.1.0"
+VIAddVersionKey /LANG=1034 "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey /LANG=1034 "FileDescription" "Instalador de The Manga Reader"
 VIAddVersionKey /LANG=1034 "LegalCopyright" "The Manga Reader contributors"
 

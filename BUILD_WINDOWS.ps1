@@ -10,7 +10,17 @@ $BuildRoot = Join-Path $ProjectRoot "build"
 $AppDist = Join-Path $DistRoot "TheMangaReader"
 $ZipPath = Join-Path $ProjectRoot "TheMangaReader_Windows_Portable.zip"
 $InstallerDir = Join-Path $ProjectRoot "installer_output"
-$InstallerPath = Join-Path $InstallerDir "TheMangaReader_Setup_v0.1.0.exe"
+$VersionSource = Join-Path $ProjectRoot "the_manga_reader\version.py"
+$VersionMatch = [regex]::Match(
+    (Get-Content -LiteralPath $VersionSource -Raw),
+    '^\s*APP_VERSION\s*=\s*"([^"]+)"',
+    [System.Text.RegularExpressions.RegexOptions]::Multiline
+)
+if (-not $VersionMatch.Success) {
+    throw "No se pudo leer APP_VERSION desde the_manga_reader\version.py."
+}
+$AppVersion = $VersionMatch.Groups[1].Value
+$InstallerPath = Join-Path $InstallerDir "TheMangaReader_Setup_v$AppVersion.exe"
 
 function Find-NsisCompiler {
     if ($env:NSIS_COMPILER -and (Test-Path -LiteralPath $env:NSIS_COMPILER)) {
@@ -34,7 +44,7 @@ function Find-NsisCompiler {
 }
 
 Write-Host "====================================================" -ForegroundColor Cyan
-Write-Host " THE MANGA READER — DISTRIBUCIÓN WINDOWS v0.1.0" -ForegroundColor Cyan
+Write-Host " THE MANGA READER — DISTRIBUCIÓN WINDOWS v$AppVersion" -ForegroundColor Cyan
 Write-Host " PySide6 Essentials + PDFium + PyInstaller + NSIS" -ForegroundColor Cyan
 Write-Host "====================================================" -ForegroundColor Cyan
 Write-Host "Proyecto: $ProjectRoot"
@@ -44,18 +54,27 @@ if (-not $OnlyInstaller) {
         throw "No se encontró .venv\Scripts\python.exe. Crea el entorno e instala requirements.txt primero."
     }
 
-    Write-Host "`n[1/6] Comprobando dependencias de ejecución..." -ForegroundColor Yellow
+    Write-Host "`n[1/7] Ejecutando pruebas del actualizador..." -ForegroundColor Yellow
+    Push-Location $ProjectRoot
+    try {
+        & $PythonExe -m unittest discover -s tests -v
+        if ($LASTEXITCODE -ne 0) { throw "Las pruebas del actualizador no se superaron." }
+    } finally {
+        Pop-Location
+    }
+
+    Write-Host "`n[2/7] Comprobando dependencias de ejecución..." -ForegroundColor Yellow
     & $PythonExe -m pip check
     if ($LASTEXITCODE -ne 0) { throw "pip check encontró dependencias incompatibles." }
 
     & $PythonExe -c "import PySide6.QtCore, PySide6.QtGui, PySide6.QtWidgets, pypdfium2, PIL, rarfile; print('Dependencias de ejecución: OK')"
     if ($LASTEXITCODE -ne 0) { throw "Falta una dependencia de ejecución. Ejecuta pip install -r requirements.txt." }
 
-    Write-Host "`n[2/6] Instalando PyInstaller..." -ForegroundColor Yellow
+    Write-Host "`n[3/7] Instalando PyInstaller..." -ForegroundColor Yellow
     & $PythonExe -m pip install --upgrade -r (Join-Path $ProjectRoot "requirements-build.txt")
     if ($LASTEXITCODE -ne 0) { throw "No se pudo instalar PyInstaller." }
 
-    Write-Host "`n[3/6] Recopilando licencias del entorno exacto..." -ForegroundColor Yellow
+    Write-Host "`n[4/7] Recopilando licencias del entorno exacto..." -ForegroundColor Yellow
     Push-Location $ProjectRoot
     try {
         & $PythonExe (Join-Path $ProjectRoot "collect_third_party_licenses.py") --output licenses
@@ -73,7 +92,7 @@ if (-not $OnlyInstaller) {
         throw "No se encontró BUILD_LICENSES de PDFium en la rueda instalada. No se genera una distribución pública con avisos incompletos. Revisa licenses\third_party\pypdfium2."
     }
 
-    Write-Host "`n[4/6] Buscando extractor RAR externo..." -ForegroundColor Yellow
+    Write-Host "`n[5/7] Buscando extractor RAR externo..." -ForegroundColor Yellow
     Write-Host "No se incluirá UnRAR en el producto por defecto. CBR usará un extractor compatible instalado por el usuario." -ForegroundColor DarkYellow
 
     if (Test-Path $DistRoot) { Remove-Item -LiteralPath $DistRoot -Recurse -Force }
@@ -102,7 +121,7 @@ if (-not $OnlyInstaller) {
         "main.py"
     )
 
-    Write-Host "`n[5/6] Ejecutando PyInstaller..." -ForegroundColor Yellow
+    Write-Host "`n[6/7] Ejecutando PyInstaller..." -ForegroundColor Yellow
     Push-Location $ProjectRoot
     try {
         & $PythonExe -m PyInstaller @PyInstallerArgs
@@ -135,7 +154,7 @@ if (-not $OnlyInstaller) {
     }
 }
 
-Write-Host "`n[6/6] Buscando NSIS (makensis.exe)..." -ForegroundColor Yellow
+Write-Host "`n[7/7] Buscando NSIS (makensis.exe)..." -ForegroundColor Yellow
 $NsisCompiler = Find-NsisCompiler
 if (-not $NsisCompiler) {
     Write-Host "NSIS no está instalado. El portable está listo, pero aún no se creó el instalador." -ForegroundColor Yellow
@@ -147,7 +166,7 @@ if (-not $NsisCompiler) {
     Write-Host "NSIS: $NsisCompiler" -ForegroundColor Green
     Push-Location $ProjectRoot
     try {
-        & $NsisCompiler /V2 /NOCD (Join-Path $ProjectRoot "TheMangaReader.nsi")
+        & $NsisCompiler /V2 /NOCD "/DAPP_VERSION=$AppVersion" (Join-Path $ProjectRoot "TheMangaReader.nsi")
         if ($LASTEXITCODE -ne 0) { throw "NSIS no pudo generar el instalador." }
     } finally {
         Pop-Location

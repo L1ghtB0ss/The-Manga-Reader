@@ -6,9 +6,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import (
-    Qt, Signal, QObject, QRunnable, QThread, QThreadPool, QSettings, QTimer, QSize
+    Qt, Signal, QObject, QRunnable, QThread, QThreadPool, QSettings, QTimer, QSize, QUrl
 )
 from PySide6.QtGui import (
+    QDesktopServices,
     QPixmap,
     QImage,
     QPainterPath,
@@ -41,6 +42,8 @@ from PySide6.QtWidgets import (
 
 from .settings_page import SettingsPage
 from ..native_window_theme import apply_native_titlebar_theme_to_all
+from ..version import APP_VERSION
+from ..updater import check_latest_release, UpdateCheckError
 from ..i18n import set_language
 from .backups import create_backup_archive, get_backup_directories
 from .styles import APP_STYLE, get_app_style
@@ -500,6 +503,25 @@ class ClickableVolumeRow(QFrame):
 
 
 
+class UpdateCheckWorker(QThread):
+    """Queries GitHub Releases without blocking the GUI thread."""
+
+    result_ready = Signal(object)
+
+    def __init__(self, current_version, parent=None):
+        super().__init__(parent)
+        self.current_version = str(current_version)
+
+    def run(self):
+        try:
+            result = check_latest_release(self.current_version)
+        except UpdateCheckError as exc:
+            result = {"status": "error", "error": str(exc)}
+        except Exception as exc:
+            result = {"status": "error", "error": str(exc)}
+        self.result_ready.emit(result)
+
+
 class AutomaticBackupWorker(QThread):
     """Crea un respaldo automático sin bloquear la interfaz."""
 
@@ -613,6 +635,12 @@ class MainWindow(QMainWindow):
             "TheMangaReader"
         )
 
+        self._update_worker = None
+        self._update_checking = False
+        self._update_status = (
+            "La comprobación automática se ejecutará al iniciar la aplicación."
+        )
+
         self.full_window_reading = self.settings.value(
             "reader/full_window", False, type=bool
         )
@@ -653,6 +681,192 @@ class MainWindow(QMainWindow):
             self.check_automatic_backup
         )
         self._auto_backup_check_timer.start()
+
+        # Las consultas de actualización se retrasan para no competir con la
+        # carga inicial de la biblioteca ni con el primer respaldo automático.
+        self._auto_update_timer = QTimer(self)
+        self._auto_update_timer.setSingleShot(True)
+        self._auto_update_timer.timeout.connect(
+            self.check_updates_automatically
+        )
+        self._auto_update_timer.start(12000)
+
+
+    # --------------------------------------------------
+    # ACTUALIZACIONES
+    # --------------------------------------------------
+
+    def _update_delay_until_due(self, key, interval_seconds):
+        raw_value = str(self.settings.value(key, "") or "").strip()
+        if not raw_value:
+            return 0
+
+        try:
+            previous = datetime.fromisoformat(raw_value)
+            if previous.tzinfo is None:
+                previous = previous.astimezone()
+            age = (datetime.now().astimezone() - previous).total_seconds()
+            if age < 0:
+                return int(interval_seconds * 1000)
+            remaining = max(0.0, interval_seconds - age)
+            return int(remaining * 1000)
+        except (TypeError, ValueError, OverflowError):
+            return 0
+
+    def check_updates_automatically(self):
+        """Check after startup, then keep the 24-hour schedule while open."""
+        worker = self._update_worker
+        if worker is not None and worker.isRunning():
+            self._auto_update_timer.start(60 * 60 * 1000)
+            return
+
+        # Successful checks are cached for 24 hours. Failed attempts are
+        # retried after six hours to avoid hammering GitHub when offline.
+        success_delay = self._update_delay_until_due(
+            "updates/last_success", 24 * 60 * 60
+        )
+        if success_delay > 0:
+            self._auto_update_timer.start(success_delay)
+            return
+
+        attempt_delay = self._update_delay_until_due(
+            "updates/last_attempt", 6 * 60 * 60
+        )
+        if attempt_delay > 0:
+            self._auto_update_timer.start(attempt_delay)
+            return
+
+        self.start_update_check(manual=False)
+        self._auto_update_timer.start(24 * 60 * 60 * 1000)
+
+    def check_updates_manually(self):
+        self.start_update_check(manual=True)
+
+    def start_update_check(self, manual=False):
+        worker = self._update_worker
+        if worker is not None and worker.isRunning():
+            if manual:
+                self._set_update_status(
+                    "La comprobación de actualizaciones ya está en curso.",
+                    checking=True
+                )
+            return
+
+        self._update_checking = True
+        self.settings.setValue(
+            "updates/last_attempt",
+            datetime.now().astimezone().isoformat()
+        )
+        self._set_update_status("Comprobando actualizaciones...", checking=True)
+
+        worker = UpdateCheckWorker(APP_VERSION, self)
+        worker.result_ready.connect(
+            lambda result, was_manual=bool(manual):
+            self.on_update_check_result(result, was_manual)
+        )
+        worker.finished.connect(self.on_update_worker_finished)
+        self._update_worker = worker
+        worker.start()
+
+    def _set_update_status(self, message, checking=False):
+        self._update_status = str(message)
+        self._update_checking = bool(checking)
+        for page in self.findChildren(SettingsPage):
+            page.set_update_status(self._update_status, self._update_checking)
+
+    def on_update_check_result(self, result, manual=False):
+        status = str((result or {}).get("status") or "error")
+        if status != "error":
+            self.settings.setValue(
+                "updates/last_success",
+                datetime.now().astimezone().isoformat()
+            )
+            if hasattr(self, "_auto_update_timer"):
+                self._auto_update_timer.start(24 * 60 * 60 * 1000)
+        elif not manual and hasattr(self, "_auto_update_timer"):
+            self._auto_update_timer.start(6 * 60 * 60 * 1000)
+
+        if status == "available":
+            tag_name = str(result.get("tag_name") or "")
+            release_url = str(result.get("url") or "")
+            self._set_update_status(
+                f"Hay una nueva versión disponible: {tag_name}",
+                checking=False
+            )
+            self.show_update_available(tag_name, release_url)
+            return
+
+        if status == "up_to_date":
+            self._set_update_status(
+                "Ya tienes la versión más reciente.",
+                checking=False
+            )
+            if manual:
+                QMessageBox.information(
+                    self,
+                    "Sin actualizaciones",
+                    "Ya tienes la versión más reciente."
+                )
+            return
+
+        if status == "no_releases":
+            self._set_update_status(
+                "Todavía no hay versiones publicadas en GitHub.",
+                checking=False
+            )
+            if manual:
+                QMessageBox.information(
+                    self,
+                    "Sin versiones publicadas",
+                    "Todavía no hay versiones publicadas en GitHub."
+                )
+            return
+
+        if status == "invalid_version":
+            tag_name = str(result.get("tag_name") or "")
+            self._set_update_status(
+                f"La etiqueta de versión publicada no es compatible: {tag_name}",
+                checking=False
+            )
+            if manual:
+                QMessageBox.warning(
+                    self,
+                    "Versión no reconocida",
+                    self._update_status
+                )
+            return
+
+        detail = str((result or {}).get("error") or "Error desconocido")
+        self._set_update_status(
+            f"No se pudo comprobar si hay actualizaciones: {detail}",
+            checking=False
+        )
+        if manual:
+            QMessageBox.warning(
+                self,
+                "Error al buscar actualizaciones",
+                self._update_status
+            )
+
+    def show_update_available(self, tag_name, release_url):
+        if not release_url:
+            release_url = "https://github.com/L1ghtB0ss/The-Manga-Reader/releases"
+
+        answer = QMessageBox.question(
+            self,
+            "Actualización disponible",
+            f"Hay una nueva versión disponible: {tag_name}\n\n"
+            "¿Quieres abrir la página de descarga en GitHub?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes
+        )
+        if answer == QMessageBox.Yes:
+            QDesktopServices.openUrl(QUrl(release_url))
+
+    def on_update_worker_finished(self):
+        worker = self.sender()
+        if worker is self._update_worker:
+            self._update_worker = None
 
 
     # --------------------------------------------------
@@ -925,7 +1139,7 @@ class MainWindow(QMainWindow):
 
         side.addStretch()
 
-        version = QLabel("THE MANGA READER  ·  v0.1.0")
+        version = QLabel(f"THE MANGA READER  ·  v{APP_VERSION}")
         version.setObjectName("Muted")
         side.addWidget(version)
 
@@ -1742,6 +1956,13 @@ class MainWindow(QMainWindow):
             )
             settings_page.backup_restored.connect(
                 self.on_backup_restored
+            )
+            settings_page.check_updates_requested.connect(
+                self.check_updates_manually
+            )
+            settings_page.set_update_status(
+                self._update_status,
+                checking=self._update_checking
             )
 
             self.page_layout.addWidget(settings_page, 1)
@@ -3374,6 +3595,14 @@ class MainWindow(QMainWindow):
     # --------------------------------------------------
 
     def closeEvent(self, event):
+        update_timer = getattr(self, "_auto_update_timer", None)
+        if update_timer is not None:
+            update_timer.stop()
+
+        update_worker = getattr(self, "_update_worker", None)
+        if update_worker is not None and update_worker.isRunning():
+            update_worker.wait(7000)
+
         cleanup_timer = getattr(self, "_orphan_cover_cleanup_timer", None)
         if cleanup_timer is not None:
             cleanup_timer.stop()
