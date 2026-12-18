@@ -1,0 +1,16 @@
+THIRD-PARTY NOTICES — THE MANGA READER
+=======================================
+
+Los avisos exactos se generan antes de compilar en:
+licenses/THIRD_PARTY_NOTICES.txt
+
+Los textos de licencia recuperados de las distribuciones instaladas se copian
+bajo licenses/third_party/. No elimine esos archivos del ejecutable, del ZIP
+portable ni del instalador.
+
+Consulte también:
+- AVISO_LICENCIAS.txt
+- licenses/LGPL-3.0.txt
+- licenses/Apache-2.0.txt
+- licenses/NSIS-zlib-license.txt
+- licenses/QT_SOURCE_CODE_INFORMATION.txt (generado al compilar)

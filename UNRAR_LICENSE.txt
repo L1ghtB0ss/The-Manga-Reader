@@ -1,0 +1,35 @@
+UNRAR - LICENCIA DE USO Y DISTRIBUCION
+=====================================
+
+UnRAR es una utilidad gratuita para manejar archivos RAR. Sus derechos de
+propiedad pertenecen a Alexander L. Roshal.
+
+Condiciones principales de la licencia UnRAR:
+
+1. Todos los derechos de autor de RAR y de la utilidad UnRAR pertenecen
+   exclusivamente a Alexander L. Roshal.
+
+2. El código fuente de UnRAR puede utilizarse en software para manejar
+   archivos RAR sin limitaciones de coste, pero no puede utilizarse para
+   recrear el algoritmo de compresión RAR ni para desarrollar un archivador
+   compatible con RAR/WinRAR. La distribución de fuentes UnRAR modificadas
+   debe conservar los avisos exigidos por su licencia.
+
+3. La utilidad UnRAR puede distribuirse libremente e incluirse dentro de
+   otros paquetes de software.
+
+4. RAR y UnRAR se distribuyen "TAL CUAL", sin garantía expresa o implícita.
+   El autor no será responsable de pérdidas o daños derivados de su uso.
+
+5. Instalar y utilizar UnRAR implica aceptar sus condiciones de licencia.
+   Si no se aceptan, deben eliminarse los archivos UnRAR y cesar su uso.
+
+6. Si no se está de acuerdo con estas condiciones, no debe utilizarse ni
+   distribuirse UnRAR.
+
+Fuente oficial de RARLAB:
+https://www.rarlab.com/rar_add.htm
+
+Esta nota se incluye como referencia cuando UnRAR se añade opcionalmente a
+la distribución de The Manga Reader. No concede derechos sobre WinRAR ni
+sobre otros componentes de terceros.

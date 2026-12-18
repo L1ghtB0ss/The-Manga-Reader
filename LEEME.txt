@@ -1,0 +1,131 @@
+THE MANGA READER — FUENTE LIMPIA Y DISTRIBUCIÓN WINDOWS v10
+==========================================================
+
+Esta edición conserva las correcciones funcionales de la versión v6 y
+sustituye el backend PDF PyMuPDF por pypdfium2/PDFium. También cambia el
+instalador de Inno Setup a NSIS.
+
+CONTENIDO
+---------
+- main.py
+- requirements.txt
+- requirements-build.txt
+- BUILD_WINDOWS.ps1
+- TheMangaReader.nsi
+- collect_third_party_licenses.py
+- AVISO_LICENCIAS.txt
+- licenses/ (textos base; el inventario exacto se genera al compilar)
+- the_manga_reader/ y sus módulos
+
+INSTALAR PARA DESARROLLO EN WINDOWS
+-----------------------------------
+1. Instala Python 3.10 o superior, de 64 bits.
+2. Abre PowerShell en la carpeta que contiene main.py.
+3. Ejecuta:
+
+   py -3 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install --upgrade pip
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   .\.venv\Scripts\python.exe main.py
+
+DEPENDENCIAS DE EJECUCIÓN
+-------------------------
+- PySide6-Essentials: QtCore, QtGui y QtWidgets. Se excluyen los Qt Addons no
+  utilizados por la aplicación para reducir el conjunto de módulos instalados.
+- pypdfium2 + PDFium: renderizado de documentos PDF.
+- Pillow: conversión de los bitmaps PDFium a RGB/PNG para Qt.
+- rarfile: lectura de la estructura de los archivos CBR.
+
+IDIOMA DE LA INTERFAZ
+---------------------
+La interfaz permite elegir Español o English desde Ajustes > Apariencia >
+Idioma. La selección se guarda en la configuración del usuario y se aplica
+al iniciar la siguiente sesión. Al cambiar el idioma, los textos propios de
+la interfaz, los controles, menús, mensajes y descripciones se actualizan en
+el momento. Los títulos, autores, ilustradores y descripciones escritos por
+el usuario no se traducen.
+
+PDFIUM Y CONCURRENCIA
+---------------------
+El adaptador the_manga_reader/pdf_backend.py centraliza la API PDF y protege
+las llamadas PDFium con un bloqueo global, porque PDFium no es thread-safe
+para llamadas concurrentes desde varios hilos.
+
+ARCHIVOS CBR
+------------
+rarfile no incluye un extractor. La aplicación busca herramientas externas
+compatibles instaladas por el usuario (UnRAR, 7-Zip/7zz, unar o bsdtar) según
+la disponibilidad en el equipo. Este paquete no incluye UnRAR por defecto.
+
+COMPILAR PORTABLE E INSTALADOR
+------------------------------
+1. Crear el entorno e instalar requirements.txt como arriba.
+2. (Opcional) Instalar NSIS desde https://nsis.sourceforge.io/Download.
+3. Ejecutar en PowerShell:
+
+   Set-ExecutionPolicy -Scope Process Bypass -Force
+   .\BUILD_WINDOWS.ps1
+
+El script instala PyInstaller, verifica dependencias, recopila los avisos de
+licencia del entorno concreto y compila la aplicación con PyInstaller en modo
+--onedir. Genera:
+
+   dist\TheMangaReader\TheMangaReader.exe
+   TheMangaReader_Windows_Portable.zip
+
+Si NSIS está instalado, también genera:
+
+   installer_output\TheMangaReader_Setup_v0.1.0.exe
+
+Si NSIS no está instalado, se crea el portable y el instalador se omite.
+Después de instalar NSIS, ejecuta:
+
+   .\BUILD_WINDOWS.ps1 -OnlyInstaller
+
+El instalador NSIS usa compresión zlib y se instala por usuario, sin solicitar
+permisos de administrador.
+
+DATOS DEL USUARIO Y DESINSTALACIÓN
+----------------------------------
+El programa se instala en:
+%LOCALAPPDATA%\Programs\The Manga Reader
+
+La biblioteca permanece separada en:
+%LOCALAPPDATA%\TheMangaReader
+
+El desinstalador elimina solamente los archivos del programa y sus accesos
+directos. No elimina library.db, covers, backups ni la configuración de datos.
+
+LICENCIAS — LEER ANTES DE DISTRIBUIR
+------------------------------------
+Revisa AVISO_LICENCIAS.txt y la carpeta licenses. Durante cada compilación,
+collect_third_party_licenses.py recoge los archivos de licencia presentes en
+las distribuciones exactas instaladas y genera:
+
+- licenses/THIRD_PARTY_NOTICES.txt
+- licenses/QT_SOURCE_CODE_INFORMATION.txt
+- licenses/third_party/ (licencias de los paquetes y dependencias)
+
+PySide6-Essentials/Qt se usa bajo la ruta de cumplimiento LGPLv3. Esto implica
+obligaciones al distribuir binarios, en especial proporcionar el código fuente
+correspondiente de los componentes LGPL y permitir reemplazar/re-enlazar las
+bibliotecas. El archivo QT_SOURCE_CODE_INFORMATION.txt es solo una guía de
+localización; no sustituye el suministro o disponibilidad del código fuente
+correspondiente. No publiques una build hasta completar y revisar esas
+obligaciones para las versiones exactas que hayas empaquetado.
+
+pypdfium2 incluye PDFium y avisos de terceros. El script de compilación exige
+que estén presentes los archivos BUILD_LICENSES de PDFium. Conserva todos los
+avisos copiados en la carpeta licenses de la aplicación.
+
+No se trata de asesoría legal. Para distribución comercial pública, solicita
+una revisión jurídica del binario final y de la forma de suministrar las
+fuentes LGPL correspondientes.
+
+
+NOVEDAD V10 — DESCRIPCIÓN DEL PROYECTO
+--------------------------------------
+La sección Ajustes > Información incluye ahora una tarjeta "Sobre el proyecto"
+con una descripción del propósito de The Manga Reader y un mensaje de apoyo
+al desarrollo independiente. El texto está disponible en español e inglés y
+respeta el idioma seleccionado en Ajustes > Apariencia > Idioma.

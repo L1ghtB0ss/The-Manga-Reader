@@ -1,0 +1,11 @@
+Qt for Python / PySide6 Community Edition
+========================================
+
+The exact Qt and PySide6 licensing files used for a particular Windows build
+are collected by collect_third_party_licenses.py from the build environment.
+See THIRD_PARTY_NOTICES.txt and QT_SOURCE_CODE_INFORMATION.txt in this folder.
+
+This source package includes the full GNU Lesser General Public License v3.0
+text in LGPL-3.0.txt as a general reference. The precise license notices for
+individual Qt modules and Qt third-party components must be taken from the
+matching Qt installation and preserved with the distribution.

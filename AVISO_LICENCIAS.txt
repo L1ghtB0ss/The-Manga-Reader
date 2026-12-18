@@ -1,0 +1,106 @@
+AVISO DE LICENCIAS DE TERCEROS — THE MANGA READER
+=================================================
+
+Este inventario identifica las dependencias previstas para la distribución.
+No es asesoría legal ni una garantía de que una publicación concreta cumpla
+todas las obligaciones. Las versiones exactas se registran durante la
+compilación en licenses/THIRD_PARTY_NOTICES.txt y sus archivos se copian en
+licenses/third_party/.
+
+1. PySide6-Essentials, Shiboken6 y Qt
+------------------------------------
+Se usa PySide6-Essentials porque el programa solo necesita QtCore, QtGui y
+QtWidgets. No se instala el metapaquete PySide6 completo ni los Addons que no
+utiliza el proyecto.
+
+Qt for Python está disponible bajo LGPLv3/GPLv3 y también bajo licencia
+comercial. La distribución pretende usar los módulos aplicables bajo LGPLv3,
+con bibliotecas compartidas/dinámicas dentro de la carpeta onedir de PyInstaller.
+
+Obligaciones prácticas que deben revisarse antes de distribuir:
+- Incluir el texto LGPLv3 y los avisos de los módulos Qt/PySide incluidos.
+- Hacer disponible el código fuente correspondiente exacto de las bibliotecas
+  LGPL distribuidas, con las modificaciones que se hubieran aplicado, junto
+  con los materiales necesarios para reconstruir o volver a enlazar dichas
+  bibliotecas, o cumplir otra opción expresamente permitida por LGPLv3.
+- No imponer restricciones de licencia, contrato o tecnología que anulen los
+  derechos de reemplazar las bibliotecas LGPL o de realizar ingeniería inversa
+  para depurar modificaciones a esas bibliotecas.
+- No incluir módulos Qt identificados como GPL-only sin una evaluación separada.
+
+La compilación genera licenses/QT_SOURCE_CODE_INFORMATION.txt con las
+versiones detectadas y enlaces oficiales. Ese archivo ayuda a localizar el
+código fuente, pero no sustituye por sí solo la entrega o disponibilidad del
+código fuente correspondiente.
+
+Documentación oficial:
+https://doc.qt.io/qtforpython-6/
+https://doc.qt.io/qtforpython-6/commercial/index.html
+https://www.gnu.org/licenses/lgpl-3.0.html
+https://download.qt.io/official_releases/qt/
+https://download.qt.io/official_releases/QtForPython/
+
+2. pypdfium2 y PDFium
+---------------------
+pypdfium2 se publica bajo Apache-2.0 / BSD-3-Clause. PDFium utiliza una
+licencia BSD-style y se integra con terceros cuyas licencias deben acompañar
+las distribuciones binarias. El script collect_third_party_licenses.py copia
+los avisos de la rueda instalada, incluyendo BUILD_LICENSES cuando estén
+incluidos en ella.
+
+No publicar el ejecutable si el directorio de licencias de PDFium no está
+presente o si la rueda instalada no aporta los avisos de sus dependencias.
+
+Documentación oficial:
+https://pypi.org/project/pypdfium2/
+https://pypdfium2-team.github.io/pypdfium2/readme.html
+https://pdfium.googlesource.com/pdfium/+/refs/heads/main/LICENSE
+
+3. Pillow
+---------
+Pillow se utiliza solo para convertir bitmaps PDFium a RGB/PNG. Conservar el
+archivo de licencia incluido por la distribución instalada de Pillow.
+
+Proyecto:
+https://pillow.readthedocs.io/
+
+4. rarfile
+----------
+rarfile se publica bajo licencia ISC. Su aviso se copia desde los metadatos
+instalados. rarfile no incluye un motor de extracción RAR.
+
+Proyecto:
+https://github.com/markokr/rarfile
+
+5. PyInstaller
+--------------
+PyInstaller se utiliza únicamente como herramienta de compilación. Su licencia
+GPLv2 incorpora una excepción que permite generar aplicaciones comerciales
+bajo las licencias de sus dependencias. Se conserva el aviso de la versión
+instalada cuando está disponible.
+
+https://pyinstaller.org/en/stable/license.html
+
+6. NSIS
+-------
+El instalador se genera con NSIS y el compresor zlib. El proyecto NSIS y su
+compresor zlib usan la licencia zlib/libpng; este kit no configura el
+compresor LZMA ni sus componentes bajo CPL.
+
+https://nsis.sourceforge.io/License
+
+7. Extractores RAR externos
+---------------------------
+No se incluye UnRAR ni 7-Zip por defecto en el instalador. La aplicación
+busca un extractor compatible instalado por el usuario. Si una distribución
+posterior incluye una herramienta externa, deben añadirse y revisarse sus
+avisos y condiciones por separado.
+
+8. Alcance
+----------
+Las licencias y avisos de este paquete corresponden a las dependencias y
+versiones detectadas por el proceso de compilación. Las dependencias pueden
+cambiar entre versiones, por lo que cada release debe generar y revisar de
+nuevo su inventario. Para comercializar o publicar el programa, se recomienda
+una revisión jurídica del binario final y de la forma de ofrecer las fuentes
+correspondientes de Qt/PySide6.

@@ -221,3 +221,19 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# The Manga Reader - local user data
+data/
+backups/
+covers/
+thumbnails/
+settings/
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.backup
+
+# Local application configuration
+config.local.*
+settings.local.*

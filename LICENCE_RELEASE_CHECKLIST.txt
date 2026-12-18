@@ -1,0 +1,47 @@
+LISTA DE CONTROL DE LICENCIAS — ANTES DE PUBLICAR
+===================================================
+
+Este documento ayuda a preparar una release; no es asesoría legal ni una
+certificación de cumplimiento.
+
+1. INVENTARIO EXACTO
+   - Ejecutar BUILD_WINDOWS.ps1 desde el entorno virtual limpio.
+   - Revisar licenses/THIRD_PARTY_NOTICES.txt y todo licenses/third_party/.
+   - Confirmar que los avisos de PDFium en BUILD_LICENSES correspondan a la
+     rueda Windows realmente incluida.
+   - Confirmar las versiones y los módulos Qt que PyInstaller incluyó.
+
+2. QT / PYSIDE6 — RUTA LGPLV3
+   - Confirmar que cada módulo y plugin Qt distribuido puede usarse bajo la
+     ruta LGPLv3 elegida; excluir módulos GPL-only o reevaluarlos por separado.
+   - Conservar LGPL-3.0 y los avisos de Qt, PySide6 y Shiboken.
+   - Hacer disponible el código fuente correspondiente de las bibliotecas
+     LGPL exactas distribuidas, incluyendo modificaciones aplicadas.
+   - Proporcionar instrucciones y materiales que permitan reconstruir o
+     volver a enlazar/sustituir las bibliotecas LGPL según la LGPLv3.
+   - No impedir reemplazar las bibliotecas ni la ingeniería inversa permitida
+     para depurar modificaciones a dichas bibliotecas.
+   - No confiar solo en QT_SOURCE_CODE_INFORMATION.txt: ese manifiesto
+     contiene enlaces/identificadores, no el código fuente correspondiente.
+
+3. PDFIUM / PYPDFIUM2 / PILLOW
+   - Conservar Apache-2.0, BSD y todos los avisos de terceros de PDFium.
+   - Conservar los avisos exactos de Pillow recuperados de su wheel.
+   - No eliminar licenses/third_party/pypdfium2/.../BUILD_LICENSES.
+
+4. RAR
+   - rarfile no incorpora el motor RAR. Este instalador no distribuye UnRAR ni
+     7-Zip. Si se añade un extractor externo en el futuro, revisar su licencia
+     y añadir sus avisos por separado.
+
+5. NSIS
+   - Este script configura SetCompressor /SOLID zlib. No cambiar a LZMA o
+     incluir plugins de terceros sin revisar sus condiciones y avisos.
+   - Conservar el aviso zlib/libpng correspondiente.
+
+6. RELEASE FINAL
+   - Probar el instalador, la actualización y la desinstalación.
+   - Confirmar que la desinstalación no elimina %LOCALAPPDATA%\TheMangaReader.
+   - Revisar el binario y el contenido completo del ZIP portable.
+   - Obtener revisión jurídica antes de una distribución comercial pública
+     si se necesita certeza sobre el cumplimiento de la LGPL y otras licencias.

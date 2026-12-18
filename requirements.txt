@@ -1,0 +1,10 @@
+# Interfaz: solo módulos Qt Essentials usados por la aplicación.
+PySide6-Essentials>=6.7,<7
+
+# PDF: bindings PDFium bajo licencias permisivas; Pillow se usa para convertir
+# los bitmaps PDFium a RGB/PNG antes de entregarlos a Qt.
+pypdfium2>=5.8,<6
+Pillow>=10,<13
+
+# Lectura de archivos CBR. El motor de extracción se detecta externamente.
+rarfile>=4,<5
