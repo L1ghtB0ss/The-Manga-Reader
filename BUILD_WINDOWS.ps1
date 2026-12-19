@@ -1,4 +1,4 @@
-param(
+﻿param(
     [switch]$OnlyInstaller
 )
 
@@ -21,6 +21,11 @@ if (-not $VersionMatch.Success) {
 }
 $AppVersion = $VersionMatch.Groups[1].Value
 $InstallerPath = Join-Path $InstallerDir "TheMangaReader_Setup_v$AppVersion.exe"
+$BrandingDir = Join-Path $ProjectRoot "assets\branding"
+$BrandIcon = Join-Path $BrandingDir "TheMangaReader.ico"
+$BrandLogo = Join-Path $BrandingDir "TheMangaReader_Logo_1024.png"
+$BrandIconDark = Join-Path $BrandingDir "TheMangaReader_Dark.ico"
+$BrandLogoDark = Join-Path $BrandingDir "TheMangaReader_Logo_White_1024.png"
 
 function Find-NsisCompiler {
     if ($env:NSIS_COMPILER -and (Test-Path -LiteralPath $env:NSIS_COMPILER)) {
@@ -48,6 +53,19 @@ Write-Host " THE MANGA READER — DISTRIBUCIÓN WINDOWS v$AppVersion" -Foregroun
 Write-Host " PySide6 Essentials + PDFium + PyInstaller + NSIS" -ForegroundColor Cyan
 Write-Host "====================================================" -ForegroundColor Cyan
 Write-Host "Proyecto: $ProjectRoot"
+
+if (-not (Test-Path -LiteralPath $BrandIcon -PathType Leaf)) {
+    throw "No se encontró el icono de Windows: $BrandIcon"
+}
+if (-not (Test-Path -LiteralPath $BrandLogo -PathType Leaf)) {
+    throw "No se encontró el logo PNG negro: $BrandLogo"
+}
+if (-not (Test-Path -LiteralPath $BrandIconDark -PathType Leaf)) {
+    throw "No se encontró el icono blanco para temas oscuros: $BrandIconDark"
+}
+if (-not (Test-Path -LiteralPath $BrandLogoDark -PathType Leaf)) {
+    throw "No se encontró el logo blanco para temas oscuros: $BrandLogoDark"
+}
 
 if (-not $OnlyInstaller) {
     if (-not (Test-Path -LiteralPath $PythonExe)) {
@@ -106,6 +124,11 @@ if (-not $OnlyInstaller) {
         "--windowed",
         "--onedir",
         "--name", "TheMangaReader",
+        "--icon", $BrandIcon,
+        "--add-data", "$BrandIcon;assets/branding",
+        "--add-data", "$BrandLogo;assets/branding",
+        "--add-data", "$BrandIconDark;assets/branding",
+        "--add-data", "$BrandLogoDark;assets/branding",
         "--hidden-import", "PySide6.QtCore",
         "--hidden-import", "PySide6.QtGui",
         "--hidden-import", "PySide6.QtWidgets",

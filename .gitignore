@@ -237,3 +237,11 @@ settings/
 # Local application configuration
 config.local.*
 settings.local.*
+
+# Generated Windows distribution artifacts
+installer_output/
+TheMangaReader_Windows_Portable.zip
+TheMangaReader.spec
+licenses/third_party/
+licenses/THIRD_PARTY_NOTICES.txt
+licenses/QT_SOURCE_CODE_INFORMATION.txt

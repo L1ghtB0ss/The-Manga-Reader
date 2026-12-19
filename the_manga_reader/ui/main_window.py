@@ -1,15 +1,18 @@
 
 import re
+import sys
 import weakref
 from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import (
-    Qt, Signal, QObject, QRunnable, QThread, QThreadPool, QSettings, QTimer, QSize, QUrl
+    Qt, Signal, QObject, QRunnable, QThread, QThreadPool, QSettings, QTimer,
+    QSize, QUrl, QPropertyAnimation, QEasingCurve
 )
 from PySide6.QtGui import (
     QDesktopServices,
+    QIcon,
     QPixmap,
     QImage,
     QPainterPath,
@@ -34,6 +37,7 @@ from PySide6.QtWidgets import (
     QMenu,
     QSizePolicy,
     QGraphicsBlurEffect,
+    QGraphicsOpacityEffect,
     QStackedLayout,
     QFileDialog,
     QInputDialog,
@@ -41,7 +45,7 @@ from PySide6.QtWidgets import (
 )
 
 from .settings_page import SettingsPage
-from ..native_window_theme import apply_native_titlebar_theme_to_all
+from ..native_window_theme import apply_native_titlebar_theme
 from ..version import APP_VERSION
 from ..updater import check_latest_release, UpdateCheckError
 from ..i18n import set_language
@@ -55,6 +59,17 @@ from ..covers import (
     extract_archive_cover,
     cleanup_orphaned_managed_covers,
 )
+
+
+def _branding_asset_path(filename):
+    """Obtiene recursos de marca desde el código fuente o el bundle PyInstaller."""
+    bundle_root = getattr(sys, "_MEIPASS", None)
+    base_path = (
+        Path(bundle_root)
+        if bundle_root
+        else Path(__file__).resolve().parents[2]
+    )
+    return base_path / "assets" / "branding" / filename
 
 
 STATUS_LABELS = {
@@ -646,11 +661,23 @@ class MainWindow(QMainWindow):
         )
 
         self.setWindowTitle("The Manga Reader")
+        self.brand_logo = None
+        self._brand_logo_opacity_effect = None
+        self._brand_logo_animation = None
+        self._brand_logo_animation_serial = 0
+        self._brand_logo_current_name = None
+        self._brand_logo_target_name = None
+        self._brand_logo_intro_pending = True
+        self._theme_transition_overlay = None
+        self._theme_transition_effect = None
+        self._theme_transition_animation = None
+        self.update_branding_for_theme(animate=False)
         self.resize(1440, 900)
         self.setMinimumSize(1050, 680)
 
         self.apply_appearance_settings()
         self.build_ui()
+        self.update_branding_for_theme()
         # Prepara las primeras filas antes de que la ventana se muestre.
         # Así el primer fotograma ya contiene tarjetas y una altura de contenido
         # estable; las siguientes tarjetas siguen cargándose progresivamente.
@@ -983,10 +1010,253 @@ class MainWindow(QMainWindow):
                 pass
 
     # --------------------------------------------------
+    # IDENTIDAD VISUAL ADAPTATIVA
+    # --------------------------------------------------
+
+    def _start_brand_logo_animation(
+        self, start_value, end_value, duration_ms, easing, on_finished=None
+    ):
+        """Anima la opacidad del logo y conserva viva la animación Qt."""
+        effect = self._brand_logo_opacity_effect
+        if effect is None:
+            if on_finished is not None:
+                on_finished()
+            return
+
+        previous = self._brand_logo_animation
+        if previous is not None:
+            try:
+                previous.stop()
+                previous.deleteLater()
+            except RuntimeError:
+                pass
+            self._brand_logo_animation = None
+
+        animation = QPropertyAnimation(effect, b"opacity", self)
+        animation.setDuration(max(100, min(int(duration_ms), 900)))
+        animation.setStartValue(float(start_value))
+        animation.setEndValue(float(end_value))
+        animation.setEasingCurve(easing)
+
+        def finished():
+            if self._brand_logo_animation is animation:
+                self._brand_logo_animation = None
+            animation.deleteLater()
+            if on_finished is not None:
+                on_finished()
+
+        animation.finished.connect(finished)
+        self._brand_logo_animation = animation
+        animation.start()
+
+    def _animate_brand_logo_intro(self):
+        """Entrada inicial breve y suave del logo al mostrar la ventana."""
+        if not self._brand_logo_intro_pending:
+            return
+        self._brand_logo_intro_pending = False
+        effect = self._brand_logo_opacity_effect
+        if effect is None or self.brand_logo is None:
+            return
+        effect.setOpacity(0.0)
+        self._start_brand_logo_animation(
+            0.0, 1.0, 520, QEasingCurve.Type.OutCubic
+        )
+
+    def update_branding_for_theme(self, animate=True):
+        """Actualiza logo e icono; el logo cruza suavemente entre variantes."""
+        theme = str(
+            self.settings.value("appearance/theme", "dark") or "dark"
+        ).lower().strip()
+        dark_theme = theme in ("dark", "oled")
+
+        logo_name = (
+            "TheMangaReader_Logo_White_1024.png"
+            if dark_theme
+            else "TheMangaReader_Logo_1024.png"
+        )
+        icon_name = (
+            "TheMangaReader_Dark.ico"
+            if dark_theme
+            else "TheMangaReader.ico"
+        )
+
+        logo_widget = getattr(self, "brand_logo", None)
+        if logo_widget is not None:
+            logo_path = _branding_asset_path(logo_name)
+            if logo_path.is_file():
+                pixmap = QPixmap(str(logo_path))
+                if not pixmap.isNull():
+                    scaled_pixmap = pixmap.scaled(
+                        logo_widget.size(),
+                        Qt.KeepAspectRatio,
+                        Qt.SmoothTransformation
+                    )
+                    current_name = self._brand_logo_current_name
+                    target_name = self._brand_logo_target_name
+                    effect = self._brand_logo_opacity_effect
+
+                    if current_name is None or not animate or not self.isVisible():
+                        previous = self._brand_logo_animation
+                        if previous is not None:
+                            try:
+                                previous.stop()
+                                previous.deleteLater()
+                            except RuntimeError:
+                                pass
+                            self._brand_logo_animation = None
+                        logo_widget.setPixmap(scaled_pixmap)
+                        self._brand_logo_current_name = logo_name
+                        self._brand_logo_target_name = logo_name
+                        if effect is not None and current_name is None:
+                            # El logo espera a showEvent para su animación de entrada.
+                            effect.setOpacity(0.0 if self._brand_logo_intro_pending else 1.0)
+                    elif logo_name == current_name and logo_name != target_name:
+                        # Si el usuario vuelve rápidamente al tema original mientras
+                        # el logo se desvanece, cancelamos el cambio pendiente y lo
+                        # recuperamos desde la opacidad actual.
+                        self._brand_logo_animation_serial += 1
+                        self._brand_logo_target_name = logo_name
+                        previous = self._brand_logo_animation
+                        if previous is not None:
+                            try:
+                                previous.stop()
+                                previous.deleteLater()
+                            except RuntimeError:
+                                pass
+                            self._brand_logo_animation = None
+                        if effect is not None and effect.opacity() < 1.0:
+                            self._start_brand_logo_animation(
+                                effect.opacity(),
+                                1.0,
+                                220,
+                                QEasingCurve.Type.OutCubic,
+                            )
+                    elif logo_name != target_name and logo_name != current_name:
+                        self._brand_logo_animation_serial += 1
+                        serial = self._brand_logo_animation_serial
+                        self._brand_logo_target_name = logo_name
+
+                        def swap_to_target(
+                            expected_serial=serial,
+                            target_pixmap=scaled_pixmap,
+                            target_name=logo_name,
+                        ):
+                            if expected_serial != self._brand_logo_animation_serial:
+                                return
+                            try:
+                                logo_widget.setPixmap(target_pixmap)
+                                self._brand_logo_current_name = target_name
+                            except RuntimeError:
+                                return
+                            self._start_brand_logo_animation(
+                                0.0,
+                                1.0,
+                                340,
+                                QEasingCurve.Type.OutCubic,
+                            )
+
+                        current_opacity = effect.opacity() if effect is not None else 1.0
+                        self._start_brand_logo_animation(
+                            current_opacity,
+                            0.0,
+                            150,
+                            QEasingCurve.Type.InCubic,
+                            swap_to_target,
+                        )
+
+        icon_path = _branding_asset_path(icon_name)
+        if icon_path.is_file():
+            icon = QIcon(str(icon_path))
+            if not icon.isNull():
+                self.setWindowIcon(icon)
+                application = QApplication.instance()
+                if application is not None:
+                    application.setWindowIcon(icon)
+
+    def _capture_theme_transition_frame(self):
+        """Captura el aspecto visible actual para cruzarlo suavemente al nuevo tema."""
+        if not self.isVisible():
+            return None
+        try:
+            frame = self.grab()
+            return frame if frame is not None and not frame.isNull() else None
+        except (RuntimeError, TypeError):
+            return None
+
+    def _stop_theme_transition(self):
+        """Detiene y libera una transición anterior, si existe."""
+        animation = self._theme_transition_animation
+        self._theme_transition_animation = None
+        if animation is not None:
+            try:
+                animation.stop()
+                animation.deleteLater()
+            except RuntimeError:
+                pass
+
+        overlay = self._theme_transition_overlay
+        self._theme_transition_overlay = None
+        self._theme_transition_effect = None
+        if overlay is not None:
+            try:
+                overlay.hide()
+                overlay.deleteLater()
+            except RuntimeError:
+                pass
+
+    def _start_theme_transition(self, frame, duration_ms=440):
+        """Hace un fundido de la captura anterior hacia toda la interfaz tematizada."""
+        if frame is None or frame.isNull() or not self.isVisible():
+            return
+
+        self._stop_theme_transition()
+
+        overlay = QLabel(self)
+        overlay.setObjectName("ThemeTransitionOverlay")
+        overlay.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        overlay.setFocusPolicy(Qt.NoFocus)
+        overlay.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        overlay.setContentsMargins(0, 0, 0, 0)
+        overlay.setStyleSheet("background: transparent; border: none; padding: 0px;")
+        overlay.setGeometry(self.rect())
+        overlay.setPixmap(frame)
+        overlay.setScaledContents(True)
+
+        effect = QGraphicsOpacityEffect(overlay)
+        effect.setOpacity(1.0)
+        overlay.setGraphicsEffect(effect)
+        overlay.show()
+        overlay.raise_()
+
+        animation = QPropertyAnimation(effect, b"opacity", self)
+        animation.setDuration(max(280, min(int(duration_ms), 700)))
+        animation.setStartValue(1.0)
+        animation.setEndValue(0.0)
+        animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
+
+        def finish():
+            if self._theme_transition_animation is animation:
+                self._theme_transition_animation = None
+                self._theme_transition_overlay = None
+                self._theme_transition_effect = None
+            try:
+                overlay.hide()
+                overlay.deleteLater()
+                animation.deleteLater()
+            except RuntimeError:
+                pass
+
+        animation.finished.connect(finish)
+        self._theme_transition_overlay = overlay
+        self._theme_transition_effect = effect
+        self._theme_transition_animation = animation
+        animation.start()
+
+    # --------------------------------------------------
     # APARIENCIA
     # --------------------------------------------------
 
-    def apply_appearance_settings(self):
+    def apply_appearance_settings(self, sync_native_titlebar=True):
         fonts = {
             "Segoe UI": "Segoe UI",
             "Bahnschrift": "Bahnschrift",
@@ -1030,7 +1300,7 @@ class MainWindow(QMainWindow):
 
         self.update()
 
-        if self.isVisible():
+        if self.isVisible() and sync_native_titlebar:
             self.update_windows_titlebar()
 
     def get_theme_surface_colors(self):
@@ -1092,6 +1362,21 @@ class MainWindow(QMainWindow):
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(16, 20, 16, 16)
         side.setSpacing(7)
+
+        # El PNG conserva su canal alfa: no se dibuja ninguna placa de fondo.
+        # La variante se elige según el tema y también se actualiza en caliente.
+        self.brand_logo = QLabel()
+        self.brand_logo.setObjectName("BrandLogo")
+        self.brand_logo.setFixedSize(70, 70)
+        self.brand_logo.setAlignment(Qt.AlignCenter)
+        self.brand_logo.setStyleSheet(
+            "background-color: transparent; border: none; padding: 0px;"
+        )
+        self._brand_logo_opacity_effect = QGraphicsOpacityEffect(self.brand_logo)
+        self._brand_logo_opacity_effect.setOpacity(0.0)
+        self.brand_logo.setGraphicsEffect(self._brand_logo_opacity_effect)
+        side.addWidget(self.brand_logo, alignment=Qt.AlignCenter)
+        self.update_branding_for_theme(animate=False)
 
         brand = QLabel("THE MANGA\nREADER")
         brand.setObjectName("Brand")
@@ -1263,6 +1548,11 @@ class MainWindow(QMainWindow):
         self.refresh_library()
 
     def on_setting_changed(self, key, value):
+        is_theme_change = key == "appearance/theme"
+        theme_transition_frame = (
+            self._capture_theme_transition_frame() if is_theme_change else None
+        )
+
         if key == "reader/full_window":
             self.set_full_window_reading(value)
         else:
@@ -1290,12 +1580,12 @@ class MainWindow(QMainWindow):
             for cached_section in list(self._section_page_cache.keys()):
                 self._discard_section_page_cache(cached_section)
 
-            self.apply_appearance_settings()
-            # Mantiene sincronizada la barra de título nativa de Windows
-            # al cambiar entre oscuro, OLED y claro.
-            apply_native_titlebar_theme_to_all(
-                str(self.settings.value("appearance/theme", "dark"))
-            )
+            # En un cambio de tema no aplicamos primero la barra nativa de golpe:
+            # dejamos que DWM anime desde la paleta anterior hasta la nueva.
+            self.apply_appearance_settings(sync_native_titlebar=not is_theme_change)
+            # El fundido de toda la ventana ya incluye el logo; evitamos duplicar
+            # dos animaciones independientes sobre el mismo elemento.
+            self.update_branding_for_theme(animate=not bool(theme_transition_frame))
 
             if self.selected_manga_id is not None:
                 self.show_manga_detail(self.selected_manga_id)
@@ -1303,6 +1593,18 @@ class MainWindow(QMainWindow):
                 # También reconstruye SettingsPage para actualizar sus
                 # selectores personalizados y casillas dibujadas a mano.
                 self.refresh_library()
+
+            if theme_transition_frame is not None:
+                self._start_theme_transition(theme_transition_frame, duration_ms=440)
+
+            # DWM debe recibir el HWND real de esta QMainWindow, una vez que Qt
+            # terminó de reconstruir los widgets del tema. Aplicarlo a la lista
+            # genérica de topLevelWidgets podía actualizar otra ventana nativa
+            # o perderse cuando Qt repintaba el marco después del cambio.
+            # La primera llamada anima desde la paleta previamente aplicada;
+            # la segunda reafirma el color final después del fundido de Qt.
+            QTimer.singleShot(0, lambda: self.update_windows_titlebar(animate=True))
+            QTimer.singleShot(620, lambda: self.update_windows_titlebar(animate=False))
 
         elif key.startswith("library/"):
             if self.current_section != "Configuración":
@@ -3579,16 +3881,26 @@ class MainWindow(QMainWindow):
     # BARRA DE TÍTULO DE WINDOWS
     # --------------------------------------------------
 
-    def update_windows_titlebar(self):
-        """Sincroniza la barra nativa de Windows en todas las ventanas abiertas."""
+    def update_windows_titlebar(self, animate=False):
+        """Aplica DWM directamente al HWND de la ventana principal."""
         theme = str(
             self.settings.value("appearance/theme", "dark")
         ).lower().strip()
-        apply_native_titlebar_theme_to_all(theme)
+        result = apply_native_titlebar_theme(
+            self,
+            theme,
+            animate=bool(animate),
+            duration_ms=480,
+        )
+        self._last_native_titlebar_result = result
+        return result
 
     def showEvent(self, event):
         super().showEvent(event)
-        self.update_windows_titlebar()
+        # Espera a que Qt complete la creación/asignación del HWND de Windows.
+        QTimer.singleShot(80, self.update_windows_titlebar)
+        if self._brand_logo_intro_pending:
+            QTimer.singleShot(40, self._animate_brand_logo_intro)
 
     # --------------------------------------------------
     # CERRAR
